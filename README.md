@@ -31,7 +31,21 @@ cd gitscrub
 python -m gitscrub demo --dir demo-out --format json
 ```
 
-真实输出要点：commit abc1234def56 新增行含 AKIA…，commit 9999999 只删不掉 → verdict=HISTORY_DIRTY，默认门禁退出 1
+真实输出（demo 用的提交是真值，不是占位符）：
+
+```text
+gitscrub report
+  commits seen : 2
+  verdict      : HISTORY_DIRTY
+  findings     : 2
+  [critical] GS003 GitHub personal token @ a1b2c3d4e5f6 config.py:1
+             evidence: API_TOKEN = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd"
+  [medium  ] GS005 generic credential @ a1b2c3d4e5f6 config.py:1
+             evidence: API_TOKEN = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcd"
+  note: a secret in history remains recoverable even if HEAD is clean; rotate the credential
+```
+
+第二个提交把 <code>API_TOKEN</code> 改成 <code>None</code>——HEAD 干净，历史仍然脏，这就是 <code>HISTORY_DIRTY</code> 唯一想说的那句话。
 
 demo 只负责把报告打出来，不会让脚本变红（退出码 0）；要当门禁请用 `history --fail-on high`。
 
