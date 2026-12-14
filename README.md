@@ -1,0 +1,47 @@
+# gitscrub
+
+> **凭据泄露 / Git 取证** · 零依赖 · 证据式输出 · 两种格式同一结论
+
+## 定位（一句话）
+验证凭据是否真从 Git 历史抹除——解析 git log --all -p，只扫新增行，避免把「删掉的那行」误判为现存。
+
+## 市场痛点
+删掉 HEAD 里的密钥不等于抹掉历史；filter-repo 之后没人验证真的干净了。
+
+## 三步跑通
+
+```bash
+cd gitscrub
+python -m gitscrub demo --dir demo-out --format json
+```
+
+真实输出要点：commit abc1234def56 新增行含 AKIA…，commit 9999999 只删不掉 → verdict=HISTORY_DIRTY，默认门禁退出 1
+
+不传 `--format` 默认 text；传 `--format json` 得到结构化结果，两种格式**共用同一 Report**，结论一致。
+`--fail-on` 可设门禁（默认 none，不拦截）；有发现时按严重级返回 exit 1。
+
+## 配置文件
+`config/example.yaml` 给出关键可调参数（本工具本体零依赖，配置示例用于说明可调维度与集成方式）。
+
+## 验证标准
+
+```bash
+PYTHONPATH=src python -m pytest -q -o addopts=
+```
+
+- 全部测试通过（本仓 7 项）
+- text 与 json 的 finding 数与规则号一致
+- demo 在干净目录可复现，输出含真实证据行
+- 空输入必须产出可见 note（「无发现 ≠ 安全」）
+
+## 设计身份
+
+1. **证据可复核**：每条结论带行号 + 原始证据行，能自己验证而非被信任。
+2. **静默即失败**：无命中时显式说明检测边界，不让用户误以为通过即安全。
+3. **异常兜底宽**：解析失败给明确错误，不吞掉、不裸栈。
+
+## 可扩展方向
+直连 git plumbing 流式扫描；支持 bare repo；凭据自动轮换工单联动
+
+## 许可
+MIT · xuange-hu

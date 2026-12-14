@@ -1,0 +1,6 @@
+# 凭据规则（节选）
+rules:
+  - id: GS001
+    label: AWS access key id
+  - id: GS003
+    label: GitHub personal token
