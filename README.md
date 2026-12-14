@@ -5,15 +5,34 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 
-> **凭据泄露 / Git 取证** · 零依赖 · 证据式输出 · 两种格式同一结论
+**English** · [简体中文](README_CN.md)
 
-## 定位（一句话）
-验证凭据是否真从 Git 历史抹除——解析 git log --all -p，只扫新增行，避免把「删掉的那行」误判为现存。
+> Credential leak / git forensics · zero dependencies · evidence-first · text and
+> JSON come from the same `Report`
 
-## 市场痛点
-删掉 HEAD 里的密钥不等于抹掉历史；filter-repo 之后没人验证真的干净了。
+## What it answers
 
-## 安装
+One question, and it is not the one `gitleaks` answers: **after you deleted the
+key, is it actually gone from history?** `gitscrub` reads `git log --all -p`,
+looks only at added lines, and reports what is still recoverable — so a line
+that was deleted is not reported as a live secret, and a line that is still
+reachable from any branch is not hidden behind "HEAD looks clean".
+
+The verdict is one of two words, because that is the only thing a reviewer
+needs to know: `HISTORY_CLEAN` or `HISTORY_DIRTY`.
+
+## Why this exists
+
+Deleting a key from `HEAD` does not delete it from history. `git filter-repo`
+does, and then nobody verifies that it worked — the repository is usually
+force-pushed and everyone moves on. The gap is not tooling for rewriting
+history; it is a cheap, repeatable check that the rewrite did what it claimed.
+
+That check has to be honest about its own limits: a secret that was never
+committed is out of scope, and a secret that is still valid is a rotation
+problem, not a scanning problem. Both are printed, not silently assumed away.
+
+## Install
 
 ```bash
 git clone https://github.com/xuange-hu/gitscrub
@@ -22,16 +41,18 @@ pip install -e .
 gitscrub --help
 ```
 
-装完就有 `gitscrub` 命令；也可以不装，直接 `python -m gitscrub`。
+No install needed if you would rather not: `python -m gitscrub` works from the
+checkout.
 
-## 三步跑通
+## Three steps
 
 ```bash
-cd gitscrub
-python -m gitscrub demo --dir demo-out --format json
+python -m gitscrub demo --dir demo-out      # 1. a two-commit history, one dirty
+python -m gitscrub history . --fail-on high # 2. audit a real repository, gate on it
+python -m gitscrub demo --format json       # 3. same report, structured
 ```
 
-真实输出（demo 用的提交是真值，不是占位符）：
+Step 1 prints this (the commits are real, not placeholders):
 
 ```text
 gitscrub report
@@ -45,51 +66,86 @@ gitscrub report
   note: a secret in history remains recoverable even if HEAD is clean; rotate the credential
 ```
 
-第二个提交把 <code>API_TOKEN</code> 改成 <code>None</code>——HEAD 干净，历史仍然脏，这就是 <code>HISTORY_DIRTY</code> 唯一想说的那句话。
+The second commit sets `API_TOKEN` to `None`. `HEAD` is clean. History is not.
+That is the whole point of `HISTORY_DIRTY`.
 
-demo 只负责把报告打出来，不会让脚本变红（退出码 0）；要当门禁请用 `history --fail-on high`。
+`demo` prints and exits `0` — it is a demonstration, not a gate. Use
+`history --fail-on high` when you want the build to break.
 
-不传 `--format` 默认 text；传 `--format json` 得到结构化结果，两种格式**共用同一 Report**，结论一致。
-`--fail-on` 可设门禁（默认 none，不拦截）；有发现时按严重级返回 exit 1。
+## Rules
 
-## 配置文件
-`config/example.yaml` 给出关键可调参数（本工具本体零依赖，配置示例用于说明可调维度与集成方式）。
+| id | severity | what it matches |
+| --- | --- | --- |
+| GS001 | critical | AWS access key id (`AKIA…`) |
+| GS002 | critical | `aws_secret_access_key = …` with 40 characters of key material |
+| GS003 | critical | GitHub personal token (`ghp_` + 36) |
+| GS004 | high | OpenAI-style key (`sk-` + 20 or more) |
+| GS005 | medium | generic `password=`, `secret:`, `token=` with a quoted literal of 8+ characters |
+| GS006 | critical | `-----BEGIN … PRIVATE KEY-----` block |
 
-## 验证标准
+Every rule reports the commit, the file, the line and the exact bytes. A finding
+you cannot re-check is a finding you have to trust.
+
+## Text and JSON are the same report
+
+`--format text` (default) is for a human; `--format json` is for a pipeline. Both
+are rendered from one `Report` object, so the finding count and rule ids cannot
+disagree — there is a test that asserts exactly that.
+
+`--fail-on critical|high|medium|low|none` decides the exit code. `history`
+defaults to `high` — a leaked `ghp_` token should break the build without any
+flag being passed. `demo` is forced to `none`: a demonstration that fails your
+shell is a demonstration nobody runs twice.
+
+## Configuration
+
+`config/example.yaml` lists the tunable dimensions (paths to skip, entropy
+threshold, allowlist). The tool itself has no dependencies; the file exists to
+show what is adjustable without editing code.
+
+## Verify it
 
 ```bash
 PYTHONPATH=src python -m pytest -q -o addopts=
 ```
 
-- 全部测试通过（本仓 7 项）
-- text 与 json 的 finding 数与规则号一致
-- demo 在干净目录可复现，输出含真实证据行
-- 空输入必须产出可见 note（「无发现 ≠ 安全」）
+- every test passes (7 in this repository)
+- text and JSON agree on finding count and rule ids
+- the demo is reproducible in a clean directory and prints real evidence lines
+- empty input must produce a visible note — "no findings" is not "safe"
 
-## 设计身份
+## Design rules
 
-1. **证据可复核**：每条结论带行号 + 原始证据行，能自己验证而非被信任。
-2. **静默即失败**：无命中时显式说明检测边界，不让用户误以为通过即安全。
-3. **异常兜底宽**：解析失败给明确错误，不吞掉、不裸栈。
+1. **Evidence you can re-check.** Every conclusion carries a line number and the
+   raw text that triggered it.
+2. **Silence is failure.** With no hits the report states its own detection
+   boundary instead of letting the reader infer "clean".
+3. **Fail wide, not silent.** A parse error is an error with a message, not a
+   swallowed exception and not a backtrace.
 
-## 可扩展方向
-直连 git plumbing 流式扫描；支持 bare repo；凭据自动轮换工单联动
+## Roadmap
 
-## 许可
+Streaming scan over git plumbing instead of buffering `log -p`; bare-repository
+support; a rotation ticket hook next to each finding.
+
+## License
+
 MIT · xuange-hu
 
-## 同一支工具箱
+## Same fleet
 
-单点工具各自好用，合起来才是流程：[seclint](https://github.com/xuange-hu/seclint)
-按文件名把配置分派给十个审计器（Dockerfile / compose / .env / TLS / sshd /
-sudoers / crontab / GitHub Actions / 密钥 / 镜像层），把各自的 SARIF 归并成一份报告，
-并标出「两个不共享代码的引擎在同一行上都反对」的那几行。
+Single-purpose tools are useful alone and a process together:
+[seclint](https://github.com/xuange-hu/seclint) dispatches files by name to ten
+auditors (Dockerfile / compose / .env / TLS / sshd / sudoers / crontab / GitHub
+Actions / secrets / image layers), merges their SARIF into one report, and marks
+the lines where two engines that share no code object to the same line.
 
-其余工具：`entropy-lens`（熵扫描）、`jwt-forensics`（JWT 拆解）、
-`gitscrub`（历史里的密钥）、`constant-time-audit`（时序侧信道候选点）、
-`blast-radius`（凭据可达性）、`attest-chain`（声明与产物一致）、
-`policy-ce-engine`（工具调用序列策略）、`prompt-inject-lint` / `mnemovet`
-（注入诱导模式）、`sbom-poison-diff`（SBOM 投毒信号）、`pqscope`（后量子迁移）、
-`ctwatch`（CT 新证书）、`bpfwarden`（eBPF 静态审计）、`workflowlint`（CI 配置）。
+The rest: `entropy-lens` (entropy), `jwt-forensics` (JWT), `gitscrub` (secrets in
+history), `constant-time-audit` (timing candidates), `blast-radius` (credential
+reachability), `attest-chain` (claims vs artifacts), `policy-ce-engine`
+(tool-call policies), `prompt-inject-lint` / `mnemovet` (injection patterns),
+`sbom-poison-diff` (SBOM poisoning), `pqscope` (post-quantum migration),
+`ctwatch` (new CT certificates), `bpfwarden` (eBPF static audit),
+`workflowlint` (CI config).
 
-全库索引在 [@xuange-hu](https://github.com/xuange-hu)。
+Full index: [@xuange-hu](https://github.com/xuange-hu).
