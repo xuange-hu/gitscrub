@@ -33,6 +33,8 @@ python -m gitscrub demo --dir demo-out --format json
 
 真实输出要点：commit abc1234def56 新增行含 AKIA…，commit 9999999 只删不掉 → verdict=HISTORY_DIRTY，默认门禁退出 1
 
+demo 只负责把报告打出来，不会让脚本变红（退出码 0）；要当门禁请用 `history --fail-on high`。
+
 不传 `--format` 默认 text；传 `--format json` 得到结构化结果，两种格式**共用同一 Report**，结论一致。
 `--fail-on` 可设门禁（默认 none，不拦截）；有发现时按严重级返回 exit 1。
 

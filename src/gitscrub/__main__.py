@@ -60,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
             fh.write(DEMO_LOG)
         args.log = target
         args.cmd = "history"
+        # demo exists to show the report, not to fail somebody's shell. It used
+        # to reach the fail-on branch without ever defining the attribute, so
+        # `demo --format json` ended in an AttributeError after printing.
+        args.fail_on = "none"
 
     if args.cmd == "head":
         try:
@@ -81,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(render_text(rep))
 
-    if args.cmd == "history" and args.fail_on != "none":
+    if args.cmd == "history" and getattr(args, "fail_on", "none") != "none":
         rank = ("critical", "high", "medium", "low")
         threshold = rank.index(args.fail_on)
         if any(rank.index(f.severity) <= threshold for f in rep.findings):

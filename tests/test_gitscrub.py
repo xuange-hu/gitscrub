@@ -2,6 +2,7 @@ import json
 import subprocess
 import sys
 
+from gitscrub.__main__ import main
 from gitscrub import RULES, render_text, scan_git_log, scan_text
 
 
@@ -61,14 +62,36 @@ def test_two_formats_same_verdict():
         assert f["rule"] in text and f["commit"] in text
 
 
-def test_cli_demo_default_gate_fails(tmp_path):
+def test_cli_demo_prints_and_exits_zero(tmp_path):
+    """The demo is a demonstration; the gate belongs to `history`."""
     out = tmp_path / "demo"
     base = [sys.executable, "-m", "gitscrub", "demo", "--dir", str(out)]
     j = subprocess.run(base + ["--format", "json"], capture_output=True, text=True)
-    assert j.returncode == 1  # default --fail-on high
+    assert j.returncode == 0, j.stderr
     payload = json.loads(j.stdout)
     assert payload["verdict"] == "HISTORY_DIRTY"
     assert payload["finding_count"] >= 1
-    none = subprocess.run([sys.executable, "-m", "gitscrub", "demo", "--dir", str(out / "d2"),
-                           "--format", "text"], capture_output=True, text=True)
-    assert none.returncode == 1
+    text = subprocess.run(base + ["--format", "text"], capture_output=True, text=True)
+    assert text.returncode == 0
+    assert "HISTORY_DIRTY" in text.stdout
+
+
+def test_cli_history_gate_still_fails(tmp_path):
+    out = tmp_path / "gate"
+    subprocess.run([sys.executable, "-m", "gitscrub", "demo", "--dir", str(out)], capture_output=True)
+    log = out / "history.log"
+    gated = subprocess.run([sys.executable, "-m", "gitscrub", "history", "--log", str(log)],
+                           capture_output=True, text=True)
+    assert gated.returncode == 1  # default --fail-on high
+    quiet = subprocess.run([sys.executable, "-m", "gitscrub", "history", "--log", str(log), "--fail-on", "none"],
+                           capture_output=True, text=True)
+    assert quiet.returncode == 0
+
+
+def test_demo_survives_both_formats(tmp_path, capsys):
+    """`demo --format json` used to raise AttributeError after printing."""
+    for fmt in ("text", "json"):
+        code = main(["demo", "--dir", str(tmp_path / fmt), "--format", fmt])
+        assert code == 0
+    out = capsys.readouterr().out
+    assert "HISTORY_DIRTY" in out
