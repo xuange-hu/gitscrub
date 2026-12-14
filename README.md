@@ -1,5 +1,10 @@
 # gitscrub
 
+[![ci](https://github.com/xuange-hu/gitscrub/actions/workflows/ci.yml/badge.svg)](https://github.com/xuange-hu/gitscrub/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+
 > **凭据泄露 / Git 取证** · 零依赖 · 证据式输出 · 两种格式同一结论
 
 ## 定位（一句话）
@@ -7,6 +12,17 @@
 
 ## 市场痛点
 删掉 HEAD 里的密钥不等于抹掉历史；filter-repo 之后没人验证真的干净了。
+
+## 安装
+
+```bash
+git clone https://github.com/xuange-hu/gitscrub
+cd gitscrub
+pip install -e .
+gitscrub --help
+```
+
+装完就有 `gitscrub` 命令；也可以不装，直接 `python -m gitscrub`。
 
 ## 三步跑通
 
