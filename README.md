@@ -94,7 +94,7 @@ disagree — there is a test that asserts exactly that.
 
 `--fail-on critical|high|medium|low|none` decides the exit code. `history`
 defaults to `high` — a leaked `ghp_` token should break the build without any
-flag being passed. `demo` is forced to `none`: a demonstration that fails your
+flag being passed. A missing `--log` file exits `2` with one `error:` line. `demo` is forced to `none`: a demonstration that fails your
 shell is a demonstration nobody runs twice.
 
 ## Configuration

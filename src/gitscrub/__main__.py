@@ -74,8 +74,12 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     else:
         if getattr(args, "log", None):
-            with open(args.log, encoding="utf-8") as fh:
-                text = fh.read()
+            try:
+                with open(args.log, encoding="utf-8") as fh:
+                    text = fh.read()
+            except OSError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
         else:
             text = sys.stdin.read()
         rep = scan_git_log(text)

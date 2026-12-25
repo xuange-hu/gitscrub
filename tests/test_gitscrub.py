@@ -95,3 +95,8 @@ def test_demo_survives_both_formats(tmp_path, capsys):
         assert code == 0
     out = capsys.readouterr().out
     assert "HISTORY_DIRTY" in out
+
+
+def test_history_missing_log_exits_two_without_traceback(tmp_path):
+    code = main(["history", "--log", str(tmp_path / "missing.log")])
+    assert code == 2
